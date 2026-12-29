@@ -18,3 +18,17 @@
 # macOS
 .DS_Store
 build/
+
+# Secrets (never commit)
+.env*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.p8
+*.cer
+*.keystore
+*.jks
+*.mobileprovision
+export_credentials.cfg

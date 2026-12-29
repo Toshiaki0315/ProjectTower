@@ -31,6 +31,7 @@
 - [ファイル構成](#ファイル構成)
 - [配布（書き出し）](#配布書き出し)
 - [開発の進め方](#開発の進め方)
+- [ライセンス](#ライセンス)
 
 ---
 
@@ -829,3 +830,10 @@ godot --headless --path . --export-release "Windows Desktop" build/ProjectTower.
 - [Tasks.md](Tasks.md): 開発のフェーズとタスク（完了したものにチェック）
 - [docs/Tech_Stack.md](docs/Tech_Stack.md): 技術選定
 - [Claude.md](Claude.md): AIアシスタントに開発を依頼するときのルール
+
+## ライセンス
+
+- **自作の部分**（コード・ドット絵・効果音・BGM・ドキュメント）: Copyright (c) 2026 Toshiaki Nomura. All rights reserved.
+  ソースコードは見られるように公開していますが、オープンソースではありません。GitHub の利用規約で認められている範囲（閲覧とフォーク）を超える利用（複製・改変・再配布など）には、作者の許可が必要です。
+- **日本語フォント**（`assets/fonts/ProjectTowerJP.otf`）: 源ノ角ゴシック Code JP から使う文字を抜き出し、名前を変えたものです。[SIL Open Font License 1.1](assets/fonts/OFL.txt) に従って利用できます。
+- **Godot Engine と、それに含まれるライブラリ**: リポジトリには入っていませんが、書き出したゲームに含まれます。それぞれのライセンスは、ゲームの「ヘルプ > ライセンス」と、配布物の `LICENSES.txt` で見られます。
