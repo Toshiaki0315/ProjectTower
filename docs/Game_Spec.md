@@ -111,6 +111,12 @@
 - `export_presets.cfg` に macOS と Windows の設定を置く（`docs/`・`tools/`・`tests/` は除外）。書き出し先は `build/`（gitignore 済み）。
 - `icon.svg` はビルの絵。`project.godot` に説明とバージョンを入れてある。
 - 書き出しにはエクスポートテンプレート（Godot エディタからダウンロード）が必要。
+- ライセンス表示: 「ヘルプ > ライセンス」と、配布物の `LICENSES.txt`（`systems/licenses.gd`。Godot・外部ライブラリ・Web 版の日本語フォント）。
+- Web 版（`make web`）: スレッドなしで書き出す（特別なヘッダーなしで、どの静的サーバーにも置ける）。
+  - 日本語は同梱のフォントで描く（`main.add_web_font()`。標準フォントにない文字だけを補う）。フォントは Web 版の書き出しにだけ入れる。
+  - BGM は裏のスレッドで作れないので、毎フレーム3ミリ秒までで少しずつ作る（`audio_system.make_bgm_slowly()`）。
+  - 画面は 1600×900 を基準に、ブラウザの大きさに合わせて拡大・縮小する（`project.godot` の `window/stretch/*.web`）。
+  - セーブはブラウザの中（IndexedDB）に残る。
 
 ### 気持ちの吹き出し ✅
 - `resident.mood()`: 頭の上に小さなドット絵のアイコン（`MOOD_ICONS`。暗い下地つき）を出す。激怒（ストレス95以上）は怒りのマーク、エレベーター待ちでストレス70以上は汗、ストレス40未満の人が行き先に着いたときは音符（`NOTE_SECONDS` 秒だけ）。見た目だけ。

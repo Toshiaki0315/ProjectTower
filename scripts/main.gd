@@ -229,6 +229,8 @@ const PARTS := [
 ]
 
 func _ready() -> void:
+	if OS.has_feature("web"):
+		add_web_font()
 	# 建物の表とルールを先に作ってから、ドット絵のタイルとグリッド情報を用意する
 	create_part(PARTS[0])
 	apply_pixel_art_tiles()
@@ -241,6 +243,15 @@ func _ready() -> void:
 	focus_camera_on_building()
 	ui.build()
 	update_funds_display()
+
+# Web版: ブラウザの中ではOSの日本語フォントを使えないので、標準フォントにない文字を同梱のフォントで描く。
+# パソコン版はOSのフォントで描けるので、このフォントは書き出しに入れていない（export_presets.cfg）
+const WEB_FONT_PATH := "res://assets/fonts/ProjectTowerJP.otf"
+
+func add_web_font() -> void:
+	var fallbacks := ThemeDB.fallback_font.fallbacks
+	fallbacks.append(load(WEB_FONT_PATH))
+	ThemeDB.fallback_font.fallbacks = fallbacks
 
 # 部品を1つ作って、main から使えるようにする
 func create_part(part: Dictionary) -> void:
@@ -751,7 +762,7 @@ func handle_shortcut(event: InputEventKey) -> bool:
 	if not (event.meta_pressed or event.ctrl_pressed):
 		match event.keycode:
 			KEY_F1, KEY_H:
-				help_panel.visible = not help_panel.visible
+				ui.do_menu_action("help")
 			KEY_M:
 				audio_system.toggle_mute()
 			KEY_SPACE:
@@ -792,7 +803,7 @@ func handle_shortcut(event: InputEventKey) -> bool:
 # Esc: 開いているパネルを閉じる。1つでも閉じたら true（何も開いていなければ false）
 func close_panels() -> bool:
 	var closed := false
-	for panel in [help_panel, log_panel, chart_panel, stats_panel, ui.save_panel, ui.name_panel]:
+	for panel in [help_panel, ui.license_panel, log_panel, chart_panel, stats_panel, ui.save_panel, ui.name_panel]:
 		if panel.visible:
 			panel.visible = false
 			closed = true

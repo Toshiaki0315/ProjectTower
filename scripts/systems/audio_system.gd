@@ -39,6 +39,8 @@ const PERIODS := {
 	"night": {"name": "夜", "from": 20 * 60, "seconds": 3.0,
 		"chords": [[196.0, 233.0, 294.0], [175.0, 220.0, 262.0], [147.0, 185.0, 220.0], [165.0, 196.0, 247.0]]},
 }
+const BGM_SLICE := 500       # 少しずつ作るときに、一度に作る標本の数
+const BGM_SLICE_MSEC := 3.0  # 少しずつ作るときに、1フレームで使ってよい時間（ミリ秒）
 const PERIOD_ORDER := ["morning", "day", "evening", "night"]
 
 var world: Node2D # main.gd
@@ -53,6 +55,9 @@ var bgm_cache := {}       # [時間帯, ★] -> 作ったBGM（同じ組み合�
 var bgm_tasks := {}       # [時間帯, ★] -> 裏で作っている作業の番号（WorkerThreadPool）
 var bgm_made := {}        # 裏で作り終えたBGM（作業の側から書き込むので、bgm_mutex で守る）
 var bgm_mutex := Mutex.new()
+# 裏の作業（スレッド）を使えるか。Web版はスレッドなしで書き出すので、曲を毎フレーム少しずつ作る
+var use_threads := not OS.has_feature("web") or OS.has_feature("threads")
+var bgm_job := {}         # 少しずつ作っている途中の曲 {"key", "data": できた分の音データ, "from": 次に作る標本の番号}
 
 func setup(p_world: Node2D) -> void:
 	world = p_world
@@ -78,6 +83,8 @@ func _process(_delta: float) -> void:
 	if key != bgm_key:
 		if bgm_cache.has(key):
 			set_bgm(key)
+		elif not use_threads:
+			make_bgm_slowly(key)
 		elif not bgm_tasks.has(key):
 			var period: Dictionary = PERIODS[key[0]]
 			bgm_tasks[key] = WorkerThreadPool.add_task(func():
@@ -96,6 +103,21 @@ func collect_made_bgm() -> void:
 			bgm_cache[key] = bgm_made[key]
 			bgm_made.erase(key)
 			bgm_mutex.unlock()
+
+# 曲を少しずつ作る（毎フレーム呼ぶ）。作っている途中で別の曲が要るようになったら、そちらを作り始める
+func make_bgm_slowly(key: Array) -> void:
+	if bgm_job.is_empty() or bgm_job.key != key:
+		bgm_job = {"key": key, "data": PackedByteArray(), "from": 0}
+	var period: Dictionary = PERIODS[key[0]]
+	var total := bgm_length(period)
+	var started := Time.get_ticks_usec()
+	while bgm_job.from < total and Time.get_ticks_usec() - started < BGM_SLICE_MSEC * 1000.0:
+		var to := mini(bgm_job.from + BGM_SLICE, total)
+		bgm_job.data.append_array(to_bytes(bgm_samples(period, key[1], bgm_job.from, to)))
+		bgm_job.from = to
+	if bgm_job.from >= total:
+		bgm_cache[key] = to_stream(bgm_job.data, BGM_RATE, true)
+		bgm_job = {}
 
 # 作っている途中の曲を待つ（ゲームを閉じるときに、裏の作業を残さないように）
 func _exit_tree() -> void:
@@ -160,18 +182,27 @@ func make_sound(info: Dictionary) -> AudioStreamWAV:
 			var phase := float(i) / RATE * freq * lerpf(1.0, info.sweep, t)
 			var value := wave_value(info.wave, phase, i)
 			samples.append(value * envelope(t))
-	return to_stream(samples, false)
+	return to_stream(to_bytes(samples), RATE, false)
 
 # BGM: 和音を順に鳴らすループ。★が上がるほど音を重ねる
 #   ★1: 和音 / ★2: ＋低音（和音の一番下の音の1オクターブ下）/ ★3: ＋分散和音（和音の音を1オクターブ上で順に鳴らす）
 #   ★4: ＋鐘（和音の始まりに、高い音が響いて消える）/ ★5: 分散和音を倍の細かさにする
 func make_bgm(period: Dictionary, stars: int) -> AudioStreamWAV:
+	return to_stream(to_bytes(bgm_samples(period, stars, 0, bgm_length(period))), BGM_RATE, true)
+
+# BGM1曲の標本の数
+func bgm_length(period: Dictionary) -> int:
+	return int(period.seconds * BGM_RATE) * period.chords.size()
+
+# BGMの from 番目から to 番目の手前までの波形
+func bgm_samples(period: Dictionary, stars: int, from: int, to: int) -> PackedFloat32Array:
 	var samples := PackedFloat32Array()
-	var count := int(period.seconds * BGM_RATE)
+	var count := int(period.seconds * BGM_RATE) # 1つの和音の標本の数
 	var steps: int = 16 if stars >= 5 else 8 # 分散和音を1つの和音の間に何回鳴らすか
-	for chord in period.chords:
-		var step_length := count / steps
-		for i in count:
+	var step_length := count / steps
+	for index in range(from / count, ceili(float(to) / count)):
+		var chord: Array = period.chords[index]
+		for i in range(maxi(from - index * count, 0), mini(to - index * count, count)):
 			var t := float(i) / count
 			var time := float(i) / BGM_RATE
 			var value := 0.0
@@ -192,9 +223,7 @@ func make_bgm(period: Dictionary, stars: int) -> AudioStreamWAV:
 				layers += 0.3
 			# 和音の始まりと終わりをなめらかにする（ぷつっと切れないように）
 			samples.append(value / layers * 0.5 * minf(1.0, minf(t, 1.0 - t) * 8.0))
-	var stream := to_stream(samples, true)
-	stream.mix_rate = BGM_RATE
-	return stream
+	return samples
 
 # 波の形（かたい音・やわらかい音・ざらざらした音）
 func wave_value(wave: String, phase: float, index: int) -> float:
@@ -211,19 +240,23 @@ func envelope(t: float) -> float:
 	return minf(1.0, minf(t * 40.0, (1.0 - t) * 6.0))
 
 # 波形（-1〜1）を16ビットの音データに変える
-func to_stream(samples: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
+func to_bytes(samples: PackedFloat32Array) -> PackedByteArray:
 	var data := PackedByteArray()
 	data.resize(samples.size() * 2)
 	for i in samples.size():
 		var value := int(clampf(samples[i], -1.0, 1.0) * 32767.0)
 		data.encode_s16(i * 2, value)
+	return data
+
+# 16ビットの音データを、鳴らせる形にする
+func to_stream(data: PackedByteArray, rate: int, loop: bool) -> AudioStreamWAV:
 	var stream := AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = RATE
+	stream.mix_rate = rate
 	stream.stereo = false
 	stream.data = data
 	if loop:
 		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		stream.loop_begin = 0
-		stream.loop_end = samples.size()
+		stream.loop_end = data.size() / 2
 	return stream

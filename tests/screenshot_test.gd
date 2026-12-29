@@ -3748,6 +3748,16 @@ func run_audio_scenario() -> bool:
 	main.rating_system.stars = 1
 	await wait_frames(2)
 	check(audio.bgm_player.stream == plain and Time.get_ticks_msec() - started < 500, "一度作った曲は覚えておいて、すぐに切り替える")
+	# Web版（スレッドなし）では、曲を毎フレーム少しずつ作る。できあがる曲は同じ
+	audio.use_threads = false
+	audio.bgm_cache.erase(["morning", 3])
+	main.rating_system.stars = 3
+	await wait_until(func(): return audio.bgm_key == ["morning", 3], 10.0)
+	audio.use_threads = true
+	check(audio.bgm_key == ["morning", 3] and audio.bgm_player.stream.data == audio.make_bgm(audio.PERIODS.morning, 3).data,
+		"スレッドを使えないときも、少しずつ作って同じ曲になる")
+	main.rating_system.stars = 1
+	await wait_frames(2)
 	var loudest := 0.0
 	var rich: AudioStreamWAV = audio.make_bgm(audio.PERIODS.day, 5)
 	for i in range(0, rich.data.size(), 2):
@@ -4557,6 +4567,20 @@ func run_menu_scenario() -> bool:
 	ui.do_menu_action("help")
 	check(not main.help_panel.visible, "もう一度選ぶと閉じる")
 
+	# 「ヘルプ > ライセンス」: 配布に要る Godot・外部ライブラリの表示が出る
+	ui.do_menu_action("license")
+	check(ui.license_panel.visible and ui.license_view.text.contains(Engine.get_license_text().strip_edges()), "メニューから、Godot のライセンスを見られる")
+	check(Engine.get_copyright_info().all(func(c): return ui.license_view.text.contains(c.name))
+		and Engine.get_license_info().keys().all(func(name): return ui.license_view.text.contains("[%s]" % name)), "外部ライブラリの名前とライセンス文が全部載っている")
+	check(not ui.license_view.text.contains("ProjectTowerJP") and ui.Licenses.full_text(true).contains("SIL OPEN FONT LICENSE Version 1.1"), "日本語フォントのライセンスは、フォントを入れる Web 版にだけ載る")
+	await capture("menu_02_license")
+	ui.do_menu_action("help")
+	check(main.help_panel.visible and not ui.license_panel.visible, "操作説明を開くと、ライセンスは閉じる")
+	ui.do_menu_action("license")
+	check(ui.license_panel.visible and not main.help_panel.visible, "ライセンスを開くと、操作説明は閉じる")
+	await press_key(KEY_ESCAPE)
+	check(not ui.license_panel.visible, "Escでライセンスが閉じる")
+
 	# 「表示 > 経路」はショートカットと同じ切り替え
 	check(not main.show_routes, "経路の表示は最初はオフ")
 	ui.do_menu_action("routes")
@@ -5233,6 +5257,20 @@ func run_save_slots_scenario() -> bool:
 	check(ui.save_mode == "load" and rows.size() == 4 and rows[0].text.begins_with("オートセーブ"), "⌘Oで、読み込む枠を選ぶ画面が開く（一番上はオートセーブ）")
 	check(rows[0].disabled and not rows[2].disabled and rows[2].text.contains("資金 12,340,000Cr"), "空の枠は押せず、保存した枠には資金などが出る")
 	await capture("save_02_load")
+	# 一番長い名前のビルでも、枠の行が画面からはみ出さない
+	var old_name: String = main.tower_name
+	main.tower_name = "塔".repeat(main.TOWER_NAME_MAX)
+	saves.write_file(saves.slot_path(3))
+	main.tower_name = old_name
+	ui.show_save_panel("load")
+	await wait_frames(2)
+	var screen_width: float = main.get_viewport_rect().size.x
+	check(ui.save_rows.get_children().all(func(row): return row.get_global_rect().position.x >= 0 and row.get_global_rect().end.x <= screen_width),
+		"長い名前のビルでも、枠の行が画面からはみ出さない")
+	remove_test_save(saves.slot_path(3))
+	ui.show_save_panel("load")
+	await wait_frames(2)
+	rows = ui.save_rows.get_children()
 	rows[2].pressed.emit()
 	check(main.funds == 12340000 and not ui.save_panel.visible, "枠2を読み込むと、保存したときの資金に戻る")
 	await press_shortcut(KEY_O)

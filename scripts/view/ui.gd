@@ -3,6 +3,7 @@ extends Node
 const ChartView := preload("res://scripts/view/chart_view.gd")
 const Buildings := preload("res://scripts/systems/buildings.gd")
 const ElevatorCar := preload("res://scripts/actors/elevator_car.gd")
+const Licenses := preload("res://scripts/systems/licenses.gd")
 
 # ---------------------------------------------------
 # 画面（UI）の組み立てと更新。main.gd から使う。
@@ -75,6 +76,8 @@ var hover_label: Label     # カーソル下のマスの情報（吹き出しの
 var hover_tooltip: Control # 吹き出し
 var help_panel: Control    # 操作説明（F1・H）
 var log_panel: Control     # メッセージの記録（⌘L）
+var license_panel: Control # ライセンス表示（メニューの「ヘルプ > ライセンス」）
+var license_view: TextEdit
 var log_label: Label
 var log_scroll: ScrollContainer
 var chart_panel: Control   # 収支のグラフ（⌘G）
@@ -330,6 +333,20 @@ func build_bars() -> void:
 	help_panel.visible = false
 	help_panel.visibility_changed.connect(update_scroll_lock)
 	help_row.add_child(help_panel)
+
+	# --- ライセンス表示（操作説明と同じ場所。長い文章でも軽いように、見えている行だけを描く TextEdit を使う） ---
+	license_view = TextEdit.new()
+	license_view.editable = false
+	license_view.focus_mode = Control.FOCUS_NONE # キーを取らない（Esc やショートカットを効かせる）
+	license_view.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	license_view.custom_minimum_size = Vector2(HELP_PANEL_WIDTH, 560)
+	license_view.add_theme_font_size_override("font_size", 10 * UI_SCALE)
+	license_view.add_theme_color_override("font_readonly_color", Color.WHITE)
+	license_panel = make_bar(license_view)
+	make_opaque(license_panel)
+	license_panel.visible = false
+	license_panel.visibility_changed.connect(update_scroll_lock)
+	help_row.add_child(license_panel)
 	
 	# --- ビルの状況（2段目の★を押すと開閉する） ---
 	var stats_panel_row = HBoxContainer.new()
@@ -519,7 +536,7 @@ func make_tooltip_bar(content: Control) -> PanelContainer:
 # 操作説明・メッセージの記録を開いている間は、スクロールで後ろの画面を動かさない
 #（スクロールで動くのは開いている欄だけ。一番下まで行った後の2本指スクロールが後ろに届かないように）
 func update_scroll_lock() -> void:
-	world.camera.scroll_locked = help_panel.visible or log_panel.visible
+	world.camera.scroll_locked = help_panel.visible or log_panel.visible or license_panel.visible
 
 # 上部バーの地: 濃い紺に、下の縁だけ金色の線を引いて影を落とす
 func top_bar_style() -> StyleBoxFlat:
@@ -781,6 +798,7 @@ const MENUS := [
 	]},
 	{"name": "ヘルプ", "items": [
 		{"text": "操作説明（F1）", "action": "help", "check": true},
+		{"text": "ライセンス", "action": "license", "check": true},
 	]},
 ]
 
@@ -813,6 +831,7 @@ func is_menu_on(action: String) -> bool:
 		"log": return log_panel.visible
 		"chart": return chart_panel.visible
 		"help": return help_panel.visible
+		"license": return license_panel.visible
 		"mute": return not world.audio_system.muted
 		"pause": return world.paused
 	if action.begins_with("overlay_"):
@@ -845,7 +864,17 @@ func do_menu_action(action: String) -> void:
 			if world.started:
 				show_name_panel()
 		"mute": world.audio_system.toggle_mute()
-		"help": help_panel.visible = not help_panel.visible
+		"help":
+			help_panel.visible = not help_panel.visible
+			license_panel.visible = false # 同じ場所に出すので、片方だけにする
+		"license": toggle_license_panel()
+
+# ライセンス表示を開け閉めする。文章が長いので、初めて開いたときに作る
+func toggle_license_panel() -> void:
+	if license_view.text == "":
+		license_view.text = Licenses.full_text(OS.has_feature("web")) # 日本語フォントを入れているのは Web 版だけ
+	license_panel.visible = not license_panel.visible
+	help_panel.visible = false
 
 # ビルの状況（★を押すと開くパネル）の中身
 func update_stats_panel(warning_list: Array[String]) -> void:
@@ -1233,11 +1262,12 @@ func show_save_panel(mode: String) -> void:
 	for slot in range(first, saves.SLOT_COUNT + 1):
 		var info: Dictionary = saves.slot_info(slot)
 		var button = Button.new()
-		button.custom_minimum_size.x = 720 * UI_SCALE
+		button.custom_minimum_size.x = 770 * UI_SCALE
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.text = "%s: %s" % [saves.slot_name(slot), slot_summary(info)]
-		if slot == saves.AUTOSAVE_SLOT:
+		if slot == saves.AUTOSAVE_SLOT and info.is_empty():
 			button.text += "（毎日0時の決算のあとに自動で保存）"
+		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS # 長い名前でも画面からはみ出さない
 		button.disabled = mode == "load" and info.is_empty() # 空の枠は読み込めない
 		button.pressed.connect(func(): choose_save_slot(slot))
 		save_rows.add_child(button)
@@ -1249,7 +1279,7 @@ func slot_summary(info: Dictionary) -> String:
 		return "（空き）"
 	var text := "「%s」%s・★%d・資金 %s" % [info.name, info.date, info.stars, world.money_text(info.funds)]
 	if info.saved_at != "":
-		text += "（保存 %s）" % info.saved_at.substr(0, 16).replace("T", " ")
+		text += "（保存 %s）" % info.saved_at.substr(5, 11).replace("T", " ") # 月-日 時:分
 	return text
 
 # 枠を選んだとき: 保存する、または読み込む（タイトル画面からなら、ゲームを始めてから読み込む）

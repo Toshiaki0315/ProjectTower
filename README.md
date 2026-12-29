@@ -178,7 +178,7 @@ godot --path . -s res://tools/generate_readme_images.gd
 | ファイル | セーブ / セーブデータの読み込み |
 | 表示 | ビルの状況 / 経路 / メッセージの記録 / 収支のグラフ / 拡大・縮小・もとの大きさ |
 | ゲーム | 速さを切り替える / 音を出す |
-| ヘルプ | 操作説明 |
+| ヘルプ | 操作説明・ライセンス |
 
 **経路の表示:** 「経路」ボタン（Rキー）を押すと、今ビルの中を移動している人の**通り道**が線で出ます。行き先には小さな四角が付きます。線の色は、その人の種類の色（社員は白、宿泊客は紫…）と同じです。人が増えると画面が線だらけになるので、既定はオフです。**見た目だけの機能**で、経路探索や人の動きには影響しません。
 
@@ -718,7 +718,7 @@ UIやゲームの仕組みはすべてコード（GDScript）で作っていま�
 ProjectTower/
 ├── README.md / Tasks.md / Claude.md   … このファイル・タスク一覧・AIアシスタント向けのルール
 ├── project.godot / icon.svg           … Godot のプロジェクト設定とアイコン
-├── Makefile / export_presets.cfg      … make dev・app・dmg のコマンドと、書き出しの設定
+├── Makefile / export_presets.cfg      … make dev・app・dmg・web のコマンドと、書き出しの設定
 ├── scenes/     main.tscn               … メインのシーン（タイルマップとカメラ）
 ├── scripts/
 │   ├── main.gd                         … ゲーム全体
@@ -726,6 +726,7 @@ ProjectTower/
 │   ├── actors/                         … 動くもの（人・エレベーターのカゴ）
 │   └── view/                           … 見た目と操作（ドット絵・背景・明かり・カメラ）
 ├── assets/     stairs.svg              … シーンのタイルの元画像（起動時にドット絵に差し替える）
+│   └── fonts/                          … Web 版だけに入れる日本語フォントと、そのライセンス（SIL OFL 1.1）
 ├── docs/       仕様書などのドキュメントと、README の画像（images/）
 ├── tests/      画面確認テスト
 └── tools/      README の画像を作るスクリプト・計測の道具・テストを並べて流すスクリプト
@@ -775,11 +776,13 @@ ProjectTower/
 | `tools/transit_check.gd` | 輸送の組み方（標準・大型・急行とスカイロビー）ごとに、オフィスだけのビルの不満なテナントの割合と待ち時間を測るスクリプト |
 | `tools/perf_check.gd` | 人の多い大きなビルの通勤の時間帯の重さ（1フレームの時間）を、部品ごとに測るスクリプト |
 | `tools/fire_check.gd` | 大きなビルで火事を起こして、警備室の数ごとの被害を測るスクリプト |
+| `tools/write_licenses.gd` | 配布物に入れるライセンス表示のファイル（`LICENSES.txt`）を書き出すスクリプト |
+| `tools/make_web_font.py` | Web 版に入れる日本語フォントを作り直すスクリプト（fonttools が必要） |
 | `tools/tower_builder.gd` | 計測に使う大きなビル（35階）を組み立てる |
 
 ## 配布（書き出し）
 
-ほかの人に遊んでもらうときは、macOS や Windows 向けに書き出します。書き出しの設定は [export_presets.cfg](export_presets.cfg) に入っています（`docs/`・`tools/`・`tests/` は含めません）。
+ほかの人に遊んでもらうときは、macOS や Windows、Web（ブラウザ）向けに書き出します。書き出しの設定は [export_presets.cfg](export_presets.cfg) に入っています（`docs/`・`tools/`・`tests/` は含めません）。
 
 1. **エクスポートテンプレートを入れる**（初回だけ）
    Godot エディタの「エディター > エクスポートテンプレートの管理」からダウンロードします（約1GB）。
@@ -790,6 +793,8 @@ ProjectTower/
 | `make dev` | ゲームを起動する（開発中の確認用） |
 | `make app` | macOS 用のアプリ `build/ProjectTower.app` を書き出す |
 | `make dmg` | `make app` のあと、配布用のディスクイメージ `build/ProjectTower.dmg` を作る（アプリと「アプリケーション」フォルダへの近道が入っていて、ドラッグで入れられる） |
+| `make web` | ブラウザで遊べる Web 版を `build/web/` に書き出す |
+| `make serve` | `make web` のあと、`http://localhost:8060` で開けるようにする（Ctrl+C で終わる） |
 
 Godot の場所が違うときは `make app GODOT=/Applications/Godot.app/Contents/MacOS/Godot` のように指定します。make を使わずに書き出すときは、次のコマンドです。
 
@@ -802,6 +807,20 @@ godot --headless --path . --export-release "Windows Desktop" build/ProjectTower.
 ```
 
 書き出したものは `build/` に入ります（`.gitignore` 済み）。macOS の `.app` を配るときは署名や公証が必要になることがあります。
+
+### ライセンス表示
+
+配布するときは、Godot と、Godot に含まれるライブラリの著作権表示とライセンス文を付ける決まりです。ゲームの「ヘルプ > ライセンス」で見られるほか、`make web` と `make dmg` は同じ内容の `LICENSES.txt` も入れます（Web 版には日本語フォントの分も載ります）。文章は Godot 自身が持っている一覧から作るので、Godot の版を上げても直す必要はありません。
+
+### Web 版（ブラウザで遊ぶ）
+
+`make serve` を実行して、ブラウザで `http://localhost:8060` を開きます（`index.html` を直接ダブルクリックしても動きません）。公開するときは、`build/web/` の中身をそのまま静的なファイルを置けるサーバーに載せます。特別なヘッダーの設定は要りません（スレッドなしで書き出しているため）。
+
+- セーブデータは**そのブラウザの中**に残ります。パソコン版とは別で、ブラウザのサイトデータを消すと、いっしょに消えます。
+- 最初に開くときのダウンロードは、サーバーが圧縮して送る場合でおよそ12MB、圧縮しない場合でおよそ41MBです。
+- パソコンのブラウザ向けです。スマートフォンのタッチ操作には対応していません。
+- 画面の文字やボタンは、ブラウザの大きさに合わせて拡大・縮小します。
+- ブラウザの中ではOSのフォントを使えないので、日本語フォント（`assets/fonts/ProjectTowerJP.otf`。源ノ角ゴシック Code JP から使う文字を抜き出したもの）を同梱しています。ゲームに新しい記号を足して文字が出ないときは、`python3 tools/make_web_font.py <SourceHanCodeJP.ttc の場所>` で作り直します。
 
 ## 開発の進め方
 
